@@ -1,0 +1,81 @@
+name: Build and verify uploaded DRIVE LAB source
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Download uploaded source archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/drive-lab-source"
+          gh release download "${RELEASE_TAG}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pattern "3차 수정본.zip" \
+            --dir "${RUNNER_TEMP}/drive-lab-source"
+          test -s "${RUNNER_TEMP}/drive-lab-source/3차 수정본.zip"
+
+      - name: Extract execution project
+        run: |
+          mkdir -p "${RUNNER_TEMP}/drive-lab-extract"
+          unzip -q "${RUNNER_TEMP}/drive-lab-source/3차 수정본.zip" -d "${RUNNER_TEMP}/drive-lab-extract"
+          PACKAGE_FILE="$(find "${RUNNER_TEMP}/drive-lab-extract" -type f -path '*/01_실행용_프로젝트_0.2.2/package.json' -print -quit)"
+          test -n "${PACKAGE_FILE}"
+          PROJECT_DIR="$(dirname "${PACKAGE_FILE}")"
+          echo "PROJECT_DIR=${PROJECT_DIR}" >> "${GITHUB_ENV}"
+          test -s "${PROJECT_DIR}/package-lock.json"
+          echo "Selected project: ${PROJECT_DIR}"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.16.0"
+          cache: npm
+          cache-dependency-path: ${{ env.PROJECT_DIR }}/package-lock.json
+
+      - name: Install locked dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npm ci --no-audit --no-fund
+
+      - name: Unit tests
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npm test
+
+      - name: Static checks
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npm run check:static
+
+      - name: Production Vite build
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npm run build
+
+      - name: Install Playwright and Chromium
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.57.0
+          npx playwright install --with-deps chromium
+
+      - name: Jolt WASM browser runtime smoke test
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: node scripts/run-jolt-browser-smoke.mjs
+
+      - name: Upload build and verification outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: drive-lab-3rd-source-build-${{ github.run_number }}
+          path: |
+            ${{ env.PROJECT_DIR }}/dist/
+            ${{ env.PROJECT_DIR }}/docs/
+            ${{ env.PROJECT_DIR }}/package-lock.json
+          if-no-files-found: warn
+          retention-days: 14
