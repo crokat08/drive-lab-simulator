@@ -1,0 +1,26 @@
+{
+  "name": "drive-lab-rebuild",
+  "private": true,
+  "version": "0.2.2",
+  "type": "module",
+  "description": "DRIVE LAB - Korean driving licence practice and 3D vehicle simulator",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "check:static": "node scripts/check-static.mjs",
+    "test": "node --test tests/unit/*.test.js",
+    "test:jolt:browser": "node scripts/run-jolt-browser-smoke.mjs"
+  },
+  "dependencies": {
+    "jolt-physics": "1.1.2",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "playwright": "1.58.2",
+    "vite": "8.4.2"
+  }
+}
