@@ -1,0 +1,39 @@
+name: npm dependency installation validation
+
+on:
+  push:
+    branches:
+      - validation/jolt-runtime-0.2.2
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+          cache: npm
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Verify installed dependency tree
+        run: npm ls --depth=0
+      - name: Verify Vite and Playwright executables
+        run: |
+          test -x node_modules/.bin/vite
+          node -e "import('vite').then(m => console.log('Vite module loaded:', !!m))"
+          node -e "import('playwright').then(m => console.log('Playwright module loaded:', !!m.chromium))"
+      - name: Upload generated lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: drive-lab-npm-lockfile
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 14
