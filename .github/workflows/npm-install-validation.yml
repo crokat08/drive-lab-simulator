@@ -1,0 +1,36 @@
+name: npm dependency installation validation
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+      - name: Install pinned dependencies
+        run: npm install --no-audit --no-fund
+      - name: Verify dependency tree
+        run: npm ls --depth=0
+      - name: Verify Vite and Playwright imports
+        run: |
+          test -x node_modules/.bin/vite
+          node -e "import('vite').then(() => console.log('Vite import OK'))"
+          node -e "import('playwright').then(m => { if (!m.chromium) process.exit(1); console.log('Playwright import OK') })"
+      - name: Save package lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: drive-lab-package-lock
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 14
